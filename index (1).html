@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bikol Dengue Translator</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; color: #1f2933; }
+  h1 { font-size: 1.4rem; margin-bottom: 4px; }
+  .sub { color: #52606d; margin-bottom: 16px; }
+  .panes { display: flex; gap: 16px; }
+  .pane { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+  select, textarea, button { font-size: 1rem; padding: 8px; }
+  textarea { height: 140px; resize: vertical; }
+  #output { background: #f5f7fa; border: 1px solid #cbd2d9; border-radius: 4px; padding: 8px; min-height: 140px; }
+  .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  button { cursor: pointer; border: 1px solid #1f3a5f; background: #1f3a5f; color: #fff; border-radius: 4px; }
+  button.secondary { background: #fff; color: #1f3a5f; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { color: #52606d; font-size: .9rem; }
+  #conf { color: #52606d; font-size: .9rem; }
+  @media (max-width: 640px) { .panes { flex-direction: column; } }
+</style>
+</head>
+<body>
+<h1>Bikol (Virac / Pandan) Dengue Translator</h1>
+<div class="sub">English, Virac and Pandan, in all six directions.</div>
+<div class="panes">
+  <div class="pane">
+    <select id="src" aria-label="From language">
+      <option value="eng_Latn">English</option>
+      <option value="bcl_North" selected>Pandan (North Bikol)</option>
+      <option value="bcl_South">Virac (South Bikol)</option>
+    </select>
+    <textarea id="text" placeholder="Type text..."></textarea>
+  </div>
+  <div class="pane">
+    <select id="tgt" aria-label="To language">
+      <option value="eng_Latn" selected>English</option>
+      <option value="bcl_North">Pandan (North Bikol)</option>
+      <option value="bcl_South">Virac (South Bikol)</option>
+    </select>
+    <div id="output" aria-live="polite"></div>
+  </div>
+</div>
+<div class="row">
+  <button id="go">Translate</button>
+  <button id="copy" class="secondary" disabled>Copy</button>
+  <button id="report" class="secondary" disabled>Report Inaccurate Translation</button>
+  <span id="conf"></span>
+  <span id="status"></span>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let last = null;
+function say(msg) { $("status").textContent = msg; }
+
+$("go").onclick = async () => {
+  const body = { source_text: $("text").value.trim(), source_lang: $("src").value, target_lang: $("tgt").value };
+  if (!body.source_text) return say("Type a sentence first.");
+  if (body.source_lang === body.target_lang) return say("Choose two different languages.");
+  say("Translating..."); $("go").disabled = true;
+  try {
+    const r = await fetch("/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.status);
+    $("output").textContent = j.translated_text;
+    $("conf").textContent = "confidence " + j.confidence_score + " | " + j.inference_latency_ms + " ms";
+    last = { ...body, output_text: j.translated_text };
+    $("copy").disabled = false; $("report").disabled = false; say("");
+  } catch (e) { say("Error: " + e.message); }
+  $("go").disabled = false;
+};
+
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("output").textContent); say("Copied."); }
+  catch (e) {
+    const t = document.createElement("textarea"); t.value = $("output").textContent;
+    document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); say("Copied.");
+  }
+};
+
+$("report").onclick = async () => {
+  if (!last) return;
+  const comment = prompt("What is wrong with this translation? (optional, do not include personal information)") ;
+  if (comment === null) return;
+  try {
+    const r = await fetch("/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...last, comment }) });
+    if (!r.ok) throw new Error((await r.json()).detail || r.status);
+    say("Thank you. Your report was saved.");
+  } catch (e) { say("Could not save the report: " + e.message); }
+};
+</script>
+</body>
+</html>
