@@ -64,7 +64,7 @@ p95 404–425 ms. The 300 ms target is met on average for short inputs only. See
 
 - Cleaned corpus: `data/bikol_clean_corpus.csv` and `.json`
 - Evaluation tables: `results/`
-- LoRA adapter weights (9.5 MB): **TODO add Hugging Face link here after uploading the `adapter/` folder from the Colab run**
+
 
 ## Limitations
 
